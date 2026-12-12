@@ -27,7 +27,7 @@ func run() (err error) {
 	}
 	dir = filepath.Join(dir, "blackbird")
 	file := flag.String("config", filepath.Join(dir, "settings.json"), "配置文件路径")
-	listen := flag.String("listen", core.DefaultListen, "本地 SOCKS5 回环地址")
+	listen := flag.String("listen", core.DefaultListen, "本地 HTTP / HTTPS CONNECT / SOCKS5 回环地址")
 	flag.Parse()
 	settings, err := core.Load(*file)
 	if err != nil {

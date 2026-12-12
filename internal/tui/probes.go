@@ -186,7 +186,7 @@ func (m *Model) start() tea.Cmd {
 		m.problem = err.Error()
 		return nil
 	}
-	m.notice = "SOCKS5 已启动 · 等待代理流量"
+	m.notice = "HTTP / SOCKS5 已启动 · 等待代理流量"
 	if m.data.Mode == core.DirectMode {
 		m.notice = "直连已启动 · 新连接从本机直接访问目标"
 	}

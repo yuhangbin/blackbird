@@ -158,7 +158,7 @@ func (m *Model) rows() int {
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
-	v.WindowTitle = "Blackbird · SOCKS5"
+	v.WindowTitle = "Blackbird · HTTP / SOCKS5"
 	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
@@ -398,7 +398,7 @@ func (m *Model) info(s *screen) {
 		if len(b) > 0 {
 			s.buttons(b)
 		} else {
-			s.add(dim.Render("SOCKS5  ·  TCP"))
+			s.add(dim.Render("HTTP / CONNECT / SOCKS5  ·  TCP"))
 		}
 	default:
 		s.add(dim.Render("配置仅保存在本机"))

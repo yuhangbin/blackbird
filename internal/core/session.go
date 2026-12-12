@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -180,6 +181,7 @@ func (s *ConnectionSession) stop(failed net.Listener, cause error) {
 
 func (s *ConnectionSession) accept(ctx context.Context, l net.Listener) {
 	defer s.wg.Done()
+	web := s.startHTTP(ctx, l.Addr())
 	for {
 		client, err := l.Accept()
 		if err != nil {
@@ -194,7 +196,7 @@ func (s *ConnectionSession) accept(ctx context.Context, l net.Listener) {
 			defer client.Close()
 			stop := context.AfterFunc(ctx, func() { client.Close() })
 			defer stop()
-			s.handle(ctx, client)
+			s.handle(ctx, client, web)
 		}()
 	}
 }
@@ -211,8 +213,18 @@ func (s *ConnectionSession) fail(ctx context.Context, id string, proxy bool, err
 	s.status.LastError = err.Error()
 }
 
-func (s *ConnectionSession) handle(ctx context.Context, client net.Conn) {
-	client.SetDeadline(time.Now().Add(12 * time.Second))
+func (s *ConnectionSession) handle(ctx context.Context, raw net.Conn, web *httpListener) {
+	raw.SetDeadline(time.Now().Add(12 * time.Second))
+	reader := bufio.NewReader(raw)
+	first, err := reader.Peek(1)
+	if err != nil {
+		return
+	}
+	client := &bufferedConn{Conn: raw, reader: reader}
+	if first[0] != 5 {
+		web.serve(client)
+		return
+	}
 	host, destination, err := negotiate(client)
 	if err != nil {
 		if !errors.Is(err, io.EOF) {
@@ -232,7 +244,8 @@ func (s *ConnectionSession) handle(ctx context.Context, client net.Conn) {
 	}
 }
 
-// No proxy error path is allowed to call the direct dialer.
+// Both HTTP and SOCKS call this once per destination. No proxy error path
+// is allowed to call the direct dialer.
 func (s *ConnectionSession) open(ctx context.Context, client, inbound, host, destination string) (*outbound, error) {
 	s.mu.Lock()
 	if !s.status.Listening || ctx.Err() != nil {
