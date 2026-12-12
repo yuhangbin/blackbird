@@ -155,6 +155,8 @@ func shadowsocksProtocol(rest string) string {
 
 func ParseNodes(subID string, body []byte) ([]Node, error) {
 	content := strings.TrimSpace(strings.TrimPrefix(string(body), "\ufeff"))
+	// Base64 never contains ':'. Both subscription links and YAML mappings
+	// do, even if the YAML has no embedded URLs.
 	if !strings.Contains(content, ":") {
 		var err error
 		content, err = decode64(content)
@@ -163,7 +165,16 @@ func ParseNodes(subID string, body []byte) ([]Node, error) {
 		}
 		content = strings.TrimSpace(strings.TrimPrefix(content, "\ufeff"))
 	}
-	nodes := parseLinks(subID, content)
+	var nodes []Node
+	if isClashProfile(content) {
+		var err error
+		nodes, err = parseClash(subID, content)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		nodes = parseLinks(subID, content)
+	}
 	if len(nodes) == 0 {
 		return nil, errors.New("未找到有效节点")
 	}
