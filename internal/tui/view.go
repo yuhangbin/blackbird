@@ -43,6 +43,22 @@ func traffic(n uint64) string {
 	return ""
 }
 
+func speedText(arrow string, rate uint64) string {
+	value := traffic(rate) + "/s"
+	if rate > 0 {
+		value = accent.Render(value)
+	}
+	return arrow + " " + value
+}
+
+func (r speedMeter) label(width int) string {
+	up, down := speedText("↑", r.up), speedText("↓", r.down)
+	if width < 30 {
+		up = strings.ReplaceAll(up, " ", "")
+		down = strings.ReplaceAll(down, " ", "")
+	}
+	return field(up, min(16, width/2)) + down
+}
 func uptime(d time.Duration) string {
 	n := int(d.Seconds())
 	return fmt.Sprintf("%02d:%02d:%02d", n/3600, n/60%60, n%60)
@@ -283,9 +299,21 @@ func (m *Model) header(s *screen) {
 	}
 	pref := capStyle.Render(" P ") + " 自动开启  " + auto + " "
 	s.hit(s.w-lipgloss.Width(pref), lipgloss.Width(pref), "P")
-	totals := fmt.Sprintf("累计 ↑ %s  ↓ %s", traffic(st.Uploaded), traffic(st.Downloaded))
-	s.add(align(dim.Render(totals), pref, s.w))
-	s.bar()
+	if wide {
+		up := speedText("↑", m.speed.up) + dim.Render(" ("+traffic(st.Uploaded)+")")
+		down := speedText("↓", m.speed.down) + dim.Render(" ("+traffic(st.Downloaded)+")")
+		s.add(align(field(up, 28)+down, pref, s.w))
+		s.bar()
+	} else {
+		// On small terminals use the divider for totals, keeping the same
+		// number of rows and all navigation controls visible.
+		rates := m.speed.label(s.w - lipgloss.Width(pref) - 1)
+		s.add(align(rates, pref, s.w))
+		totals := fmt.Sprintf("累计 ↑ %s  ↓ %s", traffic(st.Uploaded), traffic(st.Downloaded))
+		clock := uptime(st.Uptime)
+		fill := max(0, s.w-lipgloss.Width(totals)-len(clock)-2)
+		s.add(dim.Render(totals + " " + strings.Repeat("─", fill) + " " + clock))
+	}
 }
 
 func (m *Model) list(s *screen) {

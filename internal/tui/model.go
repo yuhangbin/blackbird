@@ -51,6 +51,7 @@ type Model struct {
 	session                           *core.ConnectionSession
 	data                              core.Settings
 	status                            core.Status
+	speed                             speedMeter
 	system                            systemState
 	lists                             listState
 	page                              page
@@ -77,6 +78,9 @@ func New(ctx context.Context, s core.Settings, session *core.ConnectionSession, 
 		}
 	}
 	m.indexNodes()
+	if st := m.status; st.Listening {
+		m.speed.sample(st.Started.Add(st.Uptime), st.Uploaded, st.Downloaded)
+	}
 	if store := session.RuleStore(); store != nil {
 		m.lists.next = store.NextCheck()
 	}
@@ -211,7 +215,8 @@ func (m *Model) submit() tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	defer func() { m.status = m.session.Snapshot() }()
+	_, periodic := msg.(tick)
+	defer func() { m.updateStatus(m.session.Snapshot(), periodic) }()
 	switch v := msg.(type) {
 	case tick:
 		var inspect tea.Cmd
@@ -418,6 +423,7 @@ func (m *Model) goTo(p page) tea.Cmd {
 	case details:
 		m.detail.cursor = 0
 		m.detail.keep = 0
+		m.detail.speeds = nil
 		return m.refreshDetails(time.Now())
 	}
 	return nil

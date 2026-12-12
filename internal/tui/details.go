@@ -22,6 +22,7 @@ type exitResult struct {
 }
 type detailState struct {
 	items      []core.Connection
+	speeds     map[uint64]speedMeter
 	cursor     int
 	keep       uint64
 	apps       processes
@@ -41,6 +42,15 @@ func (d *detailState) reset() {
 func (m *Model) refreshDetails(now time.Time) tea.Cmd {
 	d := &m.detail
 	active, recent := m.session.Connections()
+	// Track only live IDs. Reordering the list must not mix two streams.
+	speeds := make(map[uint64]speedMeter, len(active))
+	sampled := time.Now()
+	for _, c := range active {
+		rate := d.speeds[c.ID]
+		rate.sample(sampled, c.Uploaded, c.Downloaded)
+		speeds[c.ID] = rate
+	}
+	d.speeds = speeds
 	d.items = append(active, recent...)
 	d.cursor = 0
 	known := make(processes)
@@ -267,6 +277,9 @@ func (m *Model) connections(s *screen) {
 	}
 	when := c.Started.Format("15:04:05") + " · " + duration.Round(time.Millisecond).String()
 	right := dim.Render(when)
+	if c.Ended.IsZero() {
+		right = d.speeds[c.ID].label(32)
+	}
 	if lipgloss.Width(info)+lipgloss.Width(right)+2 > s.w {
 		right = ""
 	}
