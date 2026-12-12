@@ -252,6 +252,8 @@ func (m *Model) header(s *screen) {
 	switch {
 	case m.system.changing:
 		label = gold.Render("切换")
+	case sys.Active && sys.Helper:
+		label = accent.Render("开启 · Helper")
 	case sys.Active:
 		label = accent.Render("开启")
 	case sys.Managed:
@@ -531,6 +533,11 @@ func (m *Model) navigation(s *screen) {
 func (m *Model) prompt(s *screen) {
 	s.add("")
 	switch m.dialog {
+	case confirmHelper:
+		s.add(heading.Render("启用 Blackbird 系统代理辅助服务？"))
+		s.add("首次需在 macOS 中批准后台服务。")
+		s.add("此后由 Helper 设置与恢复系统代理。")
+		s.add("y 注册    n 单次授权    Esc 取消")
 	case confirmProxy:
 		s.add(gold.Render("检测到已有代理 · " + m.system.conflict.Description))
 		s.add("接管当前网络服务的 HTTP / HTTPS / SOCKS？")

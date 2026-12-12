@@ -32,10 +32,20 @@ func run() (err error) {
 	file := flag.String("config", filepath.Join(dir, "settings.json"), "配置文件路径")
 	listen := flag.String("listen", core.DefaultListen, "本地 HTTP / HTTPS CONNECT / SOCKS5 回环地址")
 	flag.Parse()
-	manager := systemproxy.New(dir)
+	if flag.Arg(0) == "helper" {
+		if flag.NArg() != 2 {
+			return errors.New("用法 blackbird helper install | status | uninstall")
+		}
+		message, e := systemproxy.HelperCommand(flag.Arg(1))
+		if e == nil {
+			fmt.Println(message)
+		}
+		return e
+	}
+	manager := systemproxy.NewClient(dir)
 	if flag.NArg() != 0 {
 		if flag.NArg() != 1 || flag.Arg(0) != "restore-proxy" {
-			return errors.New("用法 blackbird [-config 路径] [-listen 地址] [restore-proxy]")
+			return errors.New("用法 blackbird [-config 路径] [-listen 地址] [restore-proxy | helper install | helper status | helper uninstall]")
 		}
 		if err = manager.Recover(); err == nil {
 			fmt.Println("系统代理检查完成，无待恢复配置")

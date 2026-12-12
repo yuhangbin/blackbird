@@ -16,14 +16,26 @@ type systemController interface {
 	Status() (systemproxy.Status, error)
 }
 
+type helperInstaller interface {
+	OfferHelper() bool
+	InstallHelper() (bool, string, error)
+}
+
+type helperRegistered struct {
+	ready   bool
+	message string
+	err     error
+}
+
 type systemState struct {
-	controller         systemController
-	status             systemproxy.Status
-	conflict           *systemproxy.Conflict
-	checking, changing bool
-	cleanupAttempted   bool
-	revision           uint64
-	nextCheck          time.Time
+	controller                systemController
+	status                    systemproxy.Status
+	conflict                  *systemproxy.Conflict
+	checking, changing        bool
+	cleanupAttempted          bool
+	revision                  uint64
+	nextCheck                 time.Time
+	offeredHelper, helperAuto bool
 }
 
 func (m *Model) SetSystemProxy(p systemController, recoveryErr error) {
@@ -73,6 +85,14 @@ func (m *Model) setSystem(enable, auto bool, token string, after func(), verifie
 		m.problem = "请先在节点列表按 Enter 连接"
 		return nil
 	}
+	if enable && token == "" && !m.system.offeredHelper {
+		if h, ok := controller.(helperInstaller); ok && h.OfferHelper() {
+			m.system.offeredHelper = true
+			m.system.helperAuto = auto
+			m.dialog = confirmHelper
+			return nil
+		}
+	}
 	m.system.revision++
 	m.system.changing = true
 	m.busy = "恢复原系统代理"
@@ -111,6 +131,22 @@ func (m *Model) setSystem(enable, auto bool, token string, after func(), verifie
 	}
 }
 
+func (m *Model) helperChoice(key string) tea.Cmd {
+	m.dialog = none
+	switch key {
+	case "y":
+		h := m.system.controller.(helperInstaller)
+		m.busy = "等待 macOS 批准 Helper"
+		return func() tea.Msg {
+			ready, msg, err := h.InstallHelper()
+			return helperRegistered{ready, msg, err}
+		}
+	case "n":
+		return m.changeSystem(true, m.system.helperAuto, "", nil)
+	}
+	return nil
+}
+
 func (m *Model) systemResult(r systemChanged) {
 	if r.test != nil {
 		m.recordDelay(r.test.id, r.test.duration, r.test.err)
@@ -131,6 +167,8 @@ func (m *Model) systemResult(r systemChanged) {
 		m.problem = r.err.Error()
 	case r.after != nil:
 		r.after()
+	case r.status.Active && r.status.Helper:
+		m.notice = "系统代理已开启 · 使用 macOS Helper"
 	case r.status.Active:
 		m.notice = "系统代理已开启"
 	case r.status.Managed:

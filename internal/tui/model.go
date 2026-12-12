@@ -41,6 +41,7 @@ const (
 	editRule
 	confirmDelete
 	confirmProxy
+	confirmHelper
 	confirmCost
 )
 
@@ -250,6 +251,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case systemChanged:
 		m.systemResult(v)
 		return m, nil
+	case helperRegistered:
+		m.busy = ""
+		if v.err != nil {
+			m.problem = "Helper 注册失败 · " + v.err.Error()
+		} else if v.ready {
+			return m, m.changeSystem(true, m.system.helperAuto, "", nil)
+		} else {
+			m.notice = v.message
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = v.Width, v.Height
 		if m.dialog == addURL || m.dialog == addRule || m.dialog == editRule {
@@ -318,6 +329,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.problem, m.notice = "", ""
 		if m.dialog != none {
+			if m.dialog == confirmHelper {
+				return m, m.helperChoice(key)
+			}
 			if m.dialog == confirmCost {
 				m.dialog = none
 				if key == "enter" || key == "y" {

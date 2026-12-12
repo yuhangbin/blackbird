@@ -21,6 +21,7 @@ var (
 
 type Status struct {
 	Managed, Active       bool
+	Helper                bool
 	External, Unavailable bool
 	Detail                string
 }

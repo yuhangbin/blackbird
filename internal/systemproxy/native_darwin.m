@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <Security/Authorization.h>
+#include <unistd.h>
 
 // These functions exchange only JSON-compatible property lists. Refuse a
 // non-JSON service rather than losing unknown keys during a round trip.
@@ -79,9 +80,13 @@ int bb_change(const char *payload) {
         if (![change isKindOfClass:[NSDictionary class]]) return 3;
         AuthorizationRef auth = NULL;
         SCPreferencesRef prefs;
-        if (AuthorizationCreate(NULL,kAuthorizationEmptyEnvironment,kAuthorizationFlagDefaults,&auth) != errAuthorizationSuccess)
-            return 1;
-        prefs = SCPreferencesCreateWithAuthorization(NULL,CFSTR("Blackbird"),NULL,auth);
+        if (geteuid() == 0) {
+            prefs = SCPreferencesCreate(NULL,CFSTR("Blackbird Proxy Helper"),NULL);
+        } else {
+            if (AuthorizationCreate(NULL,kAuthorizationEmptyEnvironment,kAuthorizationFlagDefaults,&auth) != errAuthorizationSuccess)
+                return 1;
+            prefs = SCPreferencesCreateWithAuthorization(NULL,CFSTR("Blackbird"),NULL,auth);
+        }
         int result = 1;
         if (prefs) {
             if (SCPreferencesLock(prefs,FALSE)) {

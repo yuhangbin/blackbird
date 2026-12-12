@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+ <key>Label</key><string>io.blackbirdproxy.Blackbird.ProxyHelper</string>
+ <key>BundleProgram</key><string>Contents/MacOS/BlackbirdProxyHelper</string>
+ <key>MachServices</key>
+ <dict><key>io.blackbirdproxy.Blackbird.ProxyHelper</key><true/></dict>
+ <key>ProcessType</key><string>Background</string>
+ <key>AssociatedBundleIdentifiers</key>
+ <array><string>io.blackbirdproxy.Blackbird</string></array>
+</dict>
+</plist>
