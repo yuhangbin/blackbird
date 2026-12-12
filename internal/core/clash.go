@@ -29,6 +29,9 @@ type clashProxy struct {
 	PortRange string `yaml:"port-range"`
 	Transport string
 	Cipher    string
+	Username  string
+	Password  string
+	Handshake string `yaml:"handshake-mode"`
 
 	UUID        string
 	TLS         bool
@@ -61,6 +64,14 @@ func parseClash(subID, content string) ([]Node, error) {
 		switch strings.ToLower(p.Type) {
 		case "mieru":
 			n.Protocol = mieruProtocol(p.Transport)
+			ports := p.PortRange
+			if ports == "" {
+				ports = p.Port
+			}
+			n.configureMieru(p.Server, ports, p.Username, p.Password, p.Handshake)
+			if n.Mieru != nil {
+				identity = strings.Join([]string{n.Protocol, p.Server, ports, p.Username}, "\x00")
+			}
 		case "ss":
 			n.Protocol = "Shadowsocks"
 			if strings.HasPrefix(p.Cipher, "2022-") {

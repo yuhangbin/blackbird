@@ -58,7 +58,10 @@ func TestSubscriptionFormats(t *testing.T) {
 		if nodes[1].Name != "Mieru A" {
 			t.Error("profile name lost")
 		}
-		for i, n := range nodes[1:] {
+		if !nodes[1].Supported() || nodes[1].Mieru.FirstPort != 123 {
+			t.Fatal("Mieru TCP credentials or port lost")
+		}
+		for i, n := range nodes[2:] {
 			if n.Supported() || n.Reason == "" {
 				t.Errorf("unsupported #%d marked connectable", i)
 			}

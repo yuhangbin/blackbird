@@ -152,3 +152,63 @@ func TestSOCKSRequests(t *testing.T) {
 		<-done
 	}
 }
+
+func TestMieruAuthFailureNeverDialsDestination(t *testing.T) {
+	// The selected peer accepts TCP but closes before authenticating. Both
+	// supported handshake timings must leave the destination untouched.
+	peer, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	destination, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer destination.Close()
+	go func() {
+		for {
+			c, err := peer.Accept()
+			if err != nil {
+				return
+			}
+			c.SetDeadline(time.Now().Add(time.Second))
+			io.ReadFull(c, make([]byte, 72))
+			c.Close()
+		}
+	}()
+	for _, mode := range []string{"HANDSHAKE_STANDARD", "HANDSHAKE_NO_WAIT"} {
+		t.Run(mode, func(t *testing.T) {
+			_, port, _ := net.SplitHostPort(peer.Addr().String())
+			uri := "mierus://user:pass@127.0.0.1?port=" + port + "&protocol=TCP&handshake-mode=" + mode
+			nodes, err := ParseNodes("test", []byte(uri))
+			if err != nil || len(nodes) != 1 || !nodes[0].Supported() {
+				t.Fatal("missing Mieru test node")
+			}
+			var session ConnectionSession
+			if err := session.Start("127.0.0.1:0", ConnectionConfig{Mode: Global, Node: nodes[0]}); err != nil {
+				t.Fatal(err)
+			}
+			defer session.Stop()
+			proxy, _ := url.Parse("socks5h://" + session.Snapshot().Address)
+			client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true}}
+			resp, err := client.Get("http://" + destination.Addr().String())
+			if err == nil {
+				resp.Body.Close()
+				t.Fatal("unauthenticated peer accepted")
+			}
+			if st := session.Snapshot(); st.Direct != 0 || st.Proxied != 1 || st.Remote == "已收响应" {
+				t.Fatalf("unexpected status %+v", st)
+			}
+		})
+	}
+	destination.(*net.TCPListener).SetDeadline(time.Now().Add(100 * time.Millisecond))
+	c, err := destination.Accept()
+	if err == nil {
+		c.Close()
+		t.Fatal("Mieru failure caused a direct connection")
+	}
+	if e, ok := err.(net.Error); !ok || !e.Timeout() {
+		t.Fatalf("unexpected listener error %v", err)
+	}
+}

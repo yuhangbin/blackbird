@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"blackbird/internal/mieru"
 	"blackbird/internal/vless"
 )
 
@@ -38,17 +39,34 @@ type Node struct {
 	Protocol string        `json:"protocol"`
 	Reason   string        `json:"reason,omitempty"`
 	VLESS    *vless.Config `json:"vless,omitempty"`
+	Mieru    *mieru.Config `json:"mieru,omitempty"`
 }
 
 func (n Node) Supported() bool {
-	return n.Reason == "" && n.Protocol == "VLESS" && n.VLESS != nil
+	return n.Reason == "" && ((n.Protocol == "VLESS" && n.VLESS != nil) || (n.Protocol == "Mieru TCP" && n.Mieru != nil))
 }
 
 func (n Node) DialContext(ctx context.Context, destination string) (net.Conn, error) {
 	if !n.Supported() {
 		return nil, errors.New("该节点暂不支持连接")
 	}
+	if n.Protocol == "Mieru TCP" {
+		return n.Mieru.DialContext(ctx, destination)
+	}
 	return n.VLESS.DialContext(ctx, destination)
+}
+
+func (n *Node) configureMieru(host, ports, user, password, handshake string) {
+	if n.Protocol != "Mieru TCP" {
+		return
+	}
+	cfg, err := mieru.New(host, ports, user, password, handshake)
+	if err != nil {
+		n.Reason = err.Error()
+		return
+	}
+	n.Mieru = cfg
+	n.Reason = ""
 }
 
 func hash(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s)))[:24] }
@@ -246,6 +264,12 @@ func parseLinks(subID, content string) []Node {
 			}
 			q := u.Query()
 			n.Protocol = mieruProtocol(q.Get("protocol"))
+			port := q.Get("port")
+			if port == "" {
+				port = u.Port()
+			}
+			password, _ := u.User.Password()
+			n.configureMieru(u.Hostname(), port, u.User.Username(), password, q.Get("handshake-mode"))
 			if name == "" {
 				name = q.Get("profile")
 			}

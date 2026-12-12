@@ -2,8 +2,10 @@ package core
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -90,6 +92,46 @@ func TestClashInvalid(t *testing.T) {
 		_, err := ParseNodes("test", []byte(input))
 		if err == nil || strings.Contains(err.Error(), "private") {
 			t.Fatal("invalid profile accepted or sensitive field exposed")
+		}
+	}
+}
+
+func TestMieruSubscriptionCredentials(t *testing.T) {
+	const profile = `proxies:
+  - name: Sample
+    type: mieru
+    server: example.org
+    transport: TCP
+    username: user
+    password: test-value
+    port-range: "1010-1020"
+    handshake-mode: HANDSHAKE_NO_WAIT
+    udp: true
+`
+	const uri = "mierus://user:test-value@example.org?protocol=TCP&port=1010-1020&handshake-mode=HANDSHAKE_NO_WAIT&profile=Sample"
+	parse := func(body string) Node {
+		t.Helper()
+		nodes, err := ParseNodes("sub", []byte(body))
+		if err != nil || len(nodes) != 1 {
+			t.Fatalf("unexpected nodes %d, %v", len(nodes), err)
+		}
+		return nodes[0]
+	}
+	n := parse(profile)
+	linked := parse(uri)
+	if !n.Supported() || !linked.Supported() || !reflect.DeepEqual(n.Mieru, linked.Mieru) || !n.Mieru.NoWait {
+		t.Fatal("different Mieru TCP settings")
+	}
+	serialized, err := json.Marshal(n)
+	if err != nil || strings.Contains(string(serialized), "test-value") {
+		t.Fatal("raw password persisted")
+	}
+	if parse(strings.Replace(profile, "Sample", "Renamed", 1)).ID != n.ID {
+		t.Fatal("lost selection after rename")
+	}
+	for _, input := range []string{strings.Replace(profile, "TCP", "UDP", 1), strings.Replace(profile, "1010-1020", "0", 1), strings.Replace(uri, "test-value", "", 1)} {
+		if parse(input).Supported() {
+			t.Fatal("invalid or non-TCP node marked connectable")
 		}
 	}
 }
