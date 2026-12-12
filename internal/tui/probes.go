@@ -177,6 +177,9 @@ func (m *Model) probeResult(v tested) tea.Cmd {
 	}
 	m.session.RecordProbe(v.id, nil)
 	m.notice = "已连接 · HTTPS 204 · " + m.delays[v.id]
+	if m.data.AutoSystemProxy {
+		return m.setSystem(true, true, "", nil, true)
+	}
 	return nil
 }
 
@@ -190,13 +193,17 @@ func (m *Model) start() tea.Cmd {
 	if m.data.Mode == core.DirectMode {
 		m.notice = "直连已启动 · 新连接从本机直接访问目标"
 	}
+	if m.data.AutoSystemProxy {
+		return m.changeSystem(true, true, "", nil)
+	}
 	return nil
 }
 func (m *Model) disconnect() tea.Cmd {
 	m.cancelProbe()
-	m.session.Stop()
-	m.detail.reset()
-	m.page = nodes
-	m.notice = "已停止代理，连接已关闭"
-	return nil
+	return m.beforeStop(func() {
+		m.session.Stop()
+		m.detail.reset()
+		m.page = nodes
+		m.notice = "已停止代理，连接已关闭"
+	})
 }

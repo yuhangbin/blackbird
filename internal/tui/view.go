@@ -244,17 +244,40 @@ func (m *Model) header(s *screen) {
 	s.hit(x-3, 3, "m")
 	mode = capStyle.Render(" m ") + mode
 	s.add(align(brand+local+"  "+heading.Render(name), mode, s.w))
+	sys := m.system.status
+	label := dim.Render("关闭")
+	switch {
+	case m.system.changing:
+		label = gold.Render("切换")
+	case sys.Active:
+		label = accent.Render("开启")
+	case sys.Managed:
+		label = gold.Render("异常")
+	case sys.External:
+		label = gold.Render("外部")
+	case sys.Detail == "检查中":
+		label = dim.Render("检查")
+	case sys.Unavailable:
+		label = gold.Render("不可用")
+	}
+	system := capStyle.Render(" p ") + " 系统代理 " + label
+	s.hit(s.w-lipgloss.Width(system), lipgloss.Width(system), "p")
 	endpoint := dim.Render(addr) + "  " + remote
 	wide := s.w >= 74
 	if wide {
 		endpoint += "   " + uptime(st.Uptime)
 		counts := fmt.Sprintf("   PROXY %d  DIRECT %d", st.Proxied, st.Direct)
-		if lipgloss.Width(endpoint+counts) < s.w {
+		if lipgloss.Width(endpoint+counts+system) < s.w {
 			endpoint += dim.Render(counts)
 		}
 	}
-	s.add(endpoint)
-	pref := ""
+	s.add(align(endpoint, system, s.w))
+	auto := "关"
+	if m.data.AutoSystemProxy {
+		auto = "开"
+	}
+	pref := capStyle.Render(" P ") + " 自动开启  " + auto + " "
+	s.hit(s.w-lipgloss.Width(pref), lipgloss.Width(pref), "P")
 	totals := fmt.Sprintf("累计 ↑ %s  ↓ %s", traffic(st.Uploaded), traffic(st.Downloaded))
 	s.add(align(dim.Render(totals), pref, s.w))
 	s.bar()
@@ -502,6 +525,11 @@ func (m *Model) navigation(s *screen) {
 func (m *Model) prompt(s *screen) {
 	s.add("")
 	switch m.dialog {
+	case confirmProxy:
+		s.add(gold.Render("检测到已有代理 · " + m.system.conflict.Description))
+		s.add("接管当前网络服务的 HTTP / HTTPS / SOCKS？")
+		s.add("请先关闭其他客户端的系统代理，避免冲突")
+		s.add("y 确认接管    其他键取消")
 	case confirmDelete:
 		target := "订阅及其所有节点"
 		if m.page == rules {

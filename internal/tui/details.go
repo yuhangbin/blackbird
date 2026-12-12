@@ -176,6 +176,7 @@ func (m *Model) connections(s *screen) {
 			s.add(dim.Render("等待应用通过 " + m.status.Address + " 访问网络"))
 		}
 		s.add("")
+		s.add("系统代理  " + m.system.status.Detail)
 		if m.status.LastError != "" {
 			s.add(danger.Render("最近错误 · " + m.status.LastError))
 		}
@@ -276,6 +277,12 @@ func (m *Model) connections(s *screen) {
 			s.add(accent.Render(m.notice))
 		case m.status.LastError != "":
 			s.add(danger.Render("最近错误 · " + m.status.LastError))
+		default:
+			system := "系统代理 · " + m.system.status.Detail
+			if c.Ended.IsZero() && lipgloss.Width(system)+lipgloss.Width(when)+2 <= s.w {
+				system = align(system, when, s.w)
+			}
+			s.add(dim.Render(system))
 		}
 	}
 }

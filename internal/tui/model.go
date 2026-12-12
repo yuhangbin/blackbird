@@ -39,6 +39,7 @@ const (
 	addRule
 	editRule
 	confirmDelete
+	confirmProxy
 	confirmCost
 )
 
@@ -48,6 +49,7 @@ type Model struct {
 	session                           *core.ConnectionSession
 	data                              core.Settings
 	status                            core.Status
+	system                            systemState
 	page                              page
 	sub, subCursor, node, other, rule int
 	compatible, incompatible          []core.Node
@@ -116,7 +118,8 @@ type fetched struct {
 }
 
 func (m *Model) Init() tea.Cmd {
-	return refresh()
+	now := time.Now()
+	return tea.Batch(refresh(), m.checkSystem(now))
 }
 func refresh() tea.Cmd {
 	return tea.Tick(500*time.Millisecond, func(t time.Time) tea.Msg { return tick(t) })
@@ -209,7 +212,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.page == details {
 			inspect = m.refreshDetails(time.Time(v))
 		}
-		return m, tea.Batch(refresh(), inspect)
+		if m.system.status.Managed && !m.system.cleanupAttempted && !m.session.Snapshot().Listening && m.busy == "" && m.dialog == none {
+			m.system.cleanupAttempted = true
+			return m, tea.Batch(refresh(), m.changeSystem(false, false, "", nil))
+		}
+		return m, tea.Batch(refresh(), m.checkSystem(time.Time(v)), inspect)
 	case processes:
 		m.detail.lookup = false
 		for id, name := range v {
@@ -223,6 +230,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.detail.exit = v
 			m.detail.cancelExit = nil
 		}
+		return m, nil
+	case systemChecked:
+		m.system.checking = false
+		if v.revision == m.system.revision {
+			m.system.status = v.status
+		}
+		return m, nil
+	case systemChanged:
+		m.systemResult(v)
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = v.Width, v.Height
@@ -260,6 +276,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				clear(m.delays)
 			}
 		}
+		if stop {
+			return m, m.beforeStop(apply)
+		}
 		apply()
 		return m, nil
 	case tested:
@@ -294,6 +313,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if key == "enter" || key == "y" {
 					return m, m.runNode(m.paidAction, true)
 				}
+				return m, nil
+			}
+			if m.dialog == confirmProxy {
+				conflict := m.system.conflict
+				m.system.conflict = nil
+				m.dialog = none
+				if key == "y" {
+					return m, m.changeSystem(true, false, conflict.Token, nil)
+				}
+				m.notice = "已保留原系统代理"
 				return m, nil
 			}
 			if key == "esc" {
@@ -346,6 +375,9 @@ func (m *Model) remove() tea.Cmd {
 				clear(m.delays)
 			}
 		}
+		if stop {
+			return m.beforeStop(apply)
+		}
 		apply()
 	}
 	return nil
@@ -377,8 +409,9 @@ func (m *Model) setMode(mode core.ProxyMode) tea.Cmd {
 		m.cancelProbe()
 	}
 	if m.session.Snapshot().Listening && !next.Config().Ready() {
-		m.save(next, "无已选节点 · 已停止监听，请选择节点后按 Enter")
-		return nil
+		return m.beforeStop(func() {
+			m.save(next, "无已选节点 · 已停止监听，请选择节点后按 Enter")
+		})
 	}
 	note := "模式已切换 · 新连接生效"
 	if mode == core.DirectMode {
@@ -421,6 +454,12 @@ func (m *Model) key(k string) tea.Cmd {
 			return nil
 		}
 		return m.start()
+	case "p":
+		m.cancelProbe()
+		return m.changeSystem(!m.system.status.Managed, false, "", nil)
+	case "P":
+		next.AutoSystemProxy = !next.AutoSystemProxy
+		m.save(next, "自动开关已保存 · 下次启动本地代理时生效")
 	case "esc":
 		if m.page == nodes && m.job != nil {
 			m.cancelProbe()

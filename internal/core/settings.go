@@ -10,10 +10,11 @@ import (
 )
 
 type Settings struct {
-	Subscriptions []Subscription `json:"subscriptions"`
-	Selected      string         `json:"selected_node"`
-	Mode          ProxyMode      `json:"mode"`
-	Rules         RuleSet        `json:"rules"`
+	AutoSystemProxy bool           `json:"auto_system_proxy"`
+	Subscriptions   []Subscription `json:"subscriptions"`
+	Selected        string         `json:"selected_node"`
+	Mode            ProxyMode      `json:"mode"`
+	Rules           RuleSet        `json:"rules"`
 }
 
 func (s Settings) Current() Node {
