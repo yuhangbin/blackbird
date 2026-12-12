@@ -1,0 +1,12 @@
+/blackbird
+/blackbird-helper
+/bin/
+.blackbird-*
+.DS_Store
+.env*
+*.test
+*.log
+*.prof
+*.json
+*.local
+*.out
