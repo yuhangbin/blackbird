@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"blackbird/internal/core"
+	"blackbird/internal/georules"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 )
@@ -50,6 +51,7 @@ type Model struct {
 	data                              core.Settings
 	status                            core.Status
 	system                            systemState
+	lists                             listState
 	page                              page
 	sub, subCursor, node, other, rule int
 	compatible, incompatible          []core.Node
@@ -74,6 +76,9 @@ func New(ctx context.Context, s core.Settings, session *core.ConnectionSession, 
 		}
 	}
 	m.indexNodes()
+	if store := session.RuleStore(); store != nil {
+		m.lists.next = store.NextCheck()
+	}
 	return m
 }
 func (m *Model) indexNodes() {
@@ -119,7 +124,7 @@ type fetched struct {
 
 func (m *Model) Init() tea.Cmd {
 	now := time.Now()
-	return tea.Batch(refresh(), m.checkSystem(now))
+	return tea.Batch(refresh(), m.checkSystem(now), m.checkLists(now, false))
 }
 func refresh() tea.Cmd {
 	return tea.Tick(500*time.Millisecond, func(t time.Time) tea.Msg { return tick(t) })
@@ -216,7 +221,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.system.cleanupAttempted = true
 			return m, tea.Batch(refresh(), m.changeSystem(false, false, "", nil))
 		}
-		return m, tea.Batch(refresh(), m.checkSystem(time.Time(v)), inspect)
+		return m, tea.Batch(refresh(), m.checkSystem(time.Time(v)), inspect, m.checkLists(time.Time(v), false))
+	case listsUpdated:
+		m.lists.updating = false
+		m.lists.failed = v.err != nil
+		m.lists.next = time.Now().Add(georules.RefreshInterval)
+		return m, nil
 	case processes:
 		m.detail.lookup = false
 		for id, name := range v {
@@ -544,6 +554,9 @@ func (m *Model) key(k string) tea.Cmd {
 			return m.openInput(addURL)
 		}
 	case "r":
+		if m.page == rules {
+			return m.checkLists(time.Now(), true)
+		}
 		if count > 0 && m.page == subscriptions {
 			return m.fetch(next.Subscriptions[m.subCursor].URL)
 		}

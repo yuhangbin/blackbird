@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/netip"
 	"strings"
+
+	"blackbird/internal/georules"
 )
 
 type ProxyMode string
@@ -82,12 +84,12 @@ func ValidDomain(s string) bool {
 
 // Route never resolves a SOCKS domain locally to test an IP rule.
 func (rules RuleSet) Route(mode ProxyMode, host string) Action {
-	action, _ := rules.match(mode, host)
+	action, _ := rules.match(mode, host, nil)
 	return action
 }
 
 // Decide once so the UI can report the exact rule used at dial time.
-func (rules RuleSet) match(mode ProxyMode, host string) (Action, Rule) {
+func (rules RuleSet) match(mode ProxyMode, host string, lists *georules.Store) (Action, Rule) {
 	if mode == DirectMode {
 		return Direct, Rule{}
 	}
@@ -108,6 +110,23 @@ func (rules RuleSet) match(mode ProxyMode, host string) (Action, Rule) {
 		}
 		if r.Type == "DOMAIN" && host == r.Value || r.Type == "DOMAIN-SUFFIX" && (host == r.Value || strings.HasSuffix(host, "."+r.Value)) {
 			return r.Action, r
+		}
+	}
+	// Only classify what the client sent. Never resolve a domain to attempt
+	// an IP match, or treat an IP literal as a domain.
+	if ip.IsValid() {
+		if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			return Direct, Rule{"PRIVATE", "局域网 IP", Direct}
+		}
+		if lists.Current().IP(ip) {
+			return Direct, Rule{"GEOIP", "CN", Direct}
+		}
+	} else {
+		if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || host == "home.arpa" || strings.HasSuffix(host, ".home.arpa") {
+			return Direct, Rule{"PRIVATE", "本地域名", Direct}
+		}
+		if lists.Current().Domain(host) {
+			return Direct, Rule{"GEOSITE", "CN", Direct}
 		}
 	}
 	return Proxy, Rule{}

@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"blackbird/internal/core"
+	"blackbird/internal/georules"
 	"blackbird/internal/systemproxy"
 	"blackbird/internal/tui"
 	tea "charm.land/bubbletea/v2"
@@ -47,7 +48,8 @@ func run() (err error) {
 		return errors.Join(err, recoveryErr)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGHUP)
-	session := new(core.ConnectionSession)
+	lists := georules.Open(filepath.Join(filepath.Dir(*file), "rules"))
+	session := core.NewConnectionSession(lists)
 	defer func() {
 		cancel()
 		if restoreErr := manager.Close(); restoreErr != nil {

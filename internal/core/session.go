@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"blackbird/internal/georules"
 )
 
 const DefaultListen = "127.0.0.1:1080"
@@ -59,6 +61,7 @@ type Status struct {
 }
 
 type ConnectionSession struct {
+	lists     *georules.Store
 	lifecycle sync.Mutex
 	mu        sync.Mutex
 	wg        sync.WaitGroup
@@ -71,6 +74,12 @@ type ConnectionSession struct {
 	flows     map[uint64]*flow
 	recent    []Connection
 }
+
+func NewConnectionSession(lists *georules.Store) *ConnectionSession {
+	return &ConnectionSession{lists: lists}
+}
+
+func (s *ConnectionSession) RuleStore() *georules.Store { return s.lists }
 
 // RecordProbe only affects the active node. Testing a different entry in
 // the list must not change the status of connections using this session.
@@ -253,7 +262,7 @@ func (s *ConnectionSession) open(ctx context.Context, client, inbound, host, des
 		return nil, net.ErrClosed
 	}
 	cfg := s.config
-	action, rule := cfg.Rules.match(cfg.Mode, host)
+	action, rule := cfg.Rules.match(cfg.Mode, host, s.lists)
 	s.serial++
 	f := &flow{info: Connection{ID: s.serial, Client: client, Inbound: inbound, Listener: s.status.Address,
 		Destination: destination, Started: time.Now(), Mode: cfg.Mode, Rule: rule, Action: action}}

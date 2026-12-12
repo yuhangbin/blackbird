@@ -147,6 +147,9 @@ func (s *screen) shortcut(key, label string) button {
 }
 
 func (m *Model) rows() int {
+	if m.page == rules {
+		return max(1, m.height-13)
+	}
 	if m.page == details {
 		if m.height < 20 {
 			return max(1, m.height-14)
@@ -343,6 +346,9 @@ func (m *Model) list(s *screen) {
 		}
 		s.row(j, j == *pos, text)
 	}
+	if m.page == rules {
+		m.listSummary(s)
+	}
 	m.info(s)
 }
 func nodeFields(w int, name, proto, status, delay string) string {
@@ -486,7 +492,7 @@ func (m *Model) actions(s *screen) {
 	case subscriptions:
 		nav = []button{s.shortcut("a", "添加"), s.shortcut("r", "刷新"), s.shortcut("d", "删除"), s.shortcut("enter", "节点"), back}
 	case rules:
-		nav = []button{s.shortcut("a", "添加"), s.shortcut("enter", "编辑"), s.shortcut("d", "删除"), back}
+		nav = []button{s.shortcut("a", "添加"), s.shortcut("enter", "编辑"), s.shortcut("d", "删除"), s.shortcut("r", "更新库"), back}
 		if s.w >= 72 {
 			nav = append(nav[:4], s.shortcut("J", "下移"), s.shortcut("K", "上移"), back)
 		}
