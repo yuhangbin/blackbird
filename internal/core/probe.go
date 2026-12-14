@@ -10,6 +10,8 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+
+	"blackbird/internal/egress"
 )
 
 // Each probe uses one explicit route. No redirects, environment proxies,
@@ -25,7 +27,7 @@ func request(ctx context.Context, n Node, action Action, url string) (*http.Resp
 			return n.DialContext(ctx, addr)
 		}
 	case Direct:
-		// Transport.Proxy is nil and the standard TCP dialer is used.
+		tr.DialContext = egress.Dial
 	default:
 		return nil, errors.New("无效的探测路径")
 	}

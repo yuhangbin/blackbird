@@ -90,6 +90,9 @@ func (rules RuleSet) Route(mode ProxyMode, host string) Action {
 
 // Decide once so the UI can report the exact rule used at dial time.
 func (rules RuleSet) match(mode ProxyMode, host string, lists *georules.Store) (Action, Rule) {
+	return rules.matchTarget(mode, host, "", lists)
+}
+func (rules RuleSet) matchTarget(mode ProxyMode, host, hint string, lists *georules.Store) (Action, Rule) {
 	if mode == DirectMode {
 		return Direct, Rule{}
 	}
@@ -99,13 +102,17 @@ func (rules RuleSet) match(mode ProxyMode, host string, lists *georules.Store) (
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	ip, _ := netip.ParseAddr(host)
 	ip = ip.Unmap()
+	if ip.IsValid() {
+		host = hint
+	}
 	for _, r := range rules {
-		if ip.IsValid() {
-			if r.Type == "IP-CIDR" {
-				if p, e := netip.ParsePrefix(r.Value); e == nil && p.Contains(ip) {
-					return r.Action, r
-				}
+		if ip.IsValid() && r.Type == "IP-CIDR" {
+			if p, e := netip.ParsePrefix(r.Value); e == nil && p.Contains(ip) {
+				return r.Action, r
 			}
+			continue
+		}
+		if host == "" {
 			continue
 		}
 		if r.Type == "DOMAIN" && host == r.Value || r.Type == "DOMAIN-SUFFIX" && (host == r.Value || strings.HasSuffix(host, "."+r.Value)) {
@@ -117,6 +124,9 @@ func (rules RuleSet) match(mode ProxyMode, host string, lists *georules.Store) (
 	if ip.IsValid() {
 		if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
 			return Direct, Rule{"PRIVATE", "局域网 IP", Direct}
+		}
+		if hint != "" && lists.Current().Domain(hint) {
+			return Direct, Rule{"GEOSITE", "CN", Direct}
 		}
 		if lists.Current().IP(ip) {
 			return Direct, Rule{"GEOIP", "CN", Direct}

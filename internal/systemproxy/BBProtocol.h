@@ -8,6 +8,7 @@
 
 @protocol BBProxyProtocol
 - (void)request:(NSData *)request reply:(void (^)(NSData *))reply;
+- (void)tunnelHandle:(void (^)(NSFileHandle *))reply;
 @end
 
 // Pin the other end to our own Apple team and a separate designated identifier.

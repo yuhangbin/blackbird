@@ -50,5 +50,8 @@ func bb_perform(id C.ulonglong, p unsafe.Pointer, n C.int) *C.char {
 	return C.CString(string(server.Handle(uint64(id), C.GoBytes(p, n))))
 }
 
+//export bb_tunnel_fd
+func bb_tunnel_fd(id C.ulonglong) C.int { return C.int(server.TunnelFD(uint64(id))) }
+
 //export bb_lost
 func bb_lost(id C.ulonglong) { server.Disconnect(uint64(id)) }

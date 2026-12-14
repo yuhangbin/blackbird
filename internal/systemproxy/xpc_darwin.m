@@ -1,6 +1,7 @@
 //go:build darwin && cgo
 
 #import "BBProtocol.h"
+#include <fcntl.h>
 #import <ServiceManagement/ServiceManagement.h>
 
 API_AVAILABLE(macos(13.0))
@@ -130,5 +131,33 @@ char *bb_exchange(void *context, const char *json) {
         char *out = [result waitForResult];
         [result release];
         return out;
+    }
+}
+
+// Only the reply block owns the handle until we duplicate it. A late reply
+// after timeout cannot install a descriptor in the caller.
+int bb_tun_fd(void *context) {
+    @autoreleasepool {
+        NSXPCConnection *connection = context;
+        NSCondition *lock = [[[NSCondition alloc] init] autorelease];
+        __block BOOL done = NO;
+        __block int fd = -1;
+        void (^finish)(NSFileHandle *) = ^(NSFileHandle *handle) {
+            [lock lock];
+            if (!done) {
+                if (handle) fd = fcntl(handle.fileDescriptor, F_DUPFD_CLOEXEC, 0);
+                done = YES;
+                [lock signal];
+            }
+            [lock unlock];
+        };
+        id<BBProxyProtocol> proxy = [connection remoteObjectProxyWithErrorHandler:^(NSError *error) {finish(nil);}];
+        [proxy tunnelHandle:finish];
+        [lock lock];
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+        while (!done && [lock waitUntilDate:deadline]) {}
+        done = YES;
+        [lock unlock];
+        return fd;
     }
 }

@@ -231,6 +231,9 @@ func HelperCommand(op string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("Helper 已注册，但 XPC 验证失败 · %w", err)
 		}
+		if !r.SupportsTUN {
+			return "Helper 已启用 · XPC 正常 · 旧版不支持 TUN，请更新应用和 Helper", nil
+		}
 		if r.Pending {
 			return "Helper 已启用 · XPC 正常 · 正在管理代理或有待恢复配置", nil
 		}

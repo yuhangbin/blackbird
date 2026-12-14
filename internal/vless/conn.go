@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"blackbird/internal/egress"
 )
 
 func request(user [16]byte, destination string) ([]byte, error) {
@@ -55,7 +57,7 @@ func (c Config) DialContext(ctx context.Context, destination string) (net.Conn, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	tcp, err := (&net.Dialer{}).DialContext(ctx, "tcp", c.Address)
+	tcp, err := egress.Dial(ctx, "tcp", c.Address)
 	if err != nil {
 		return nil, fmt.Errorf("节点 TCP 连接失败: %w", err)
 	}

@@ -1,5 +1,5 @@
 // Package systemproxy manages the primary network service's proxy settings.
-// It does not configure routes, DNS or packet tunnels.
+// Its signed XPC transport also brokers a separate, ephemeral utun descriptor.
 package systemproxy
 
 import (

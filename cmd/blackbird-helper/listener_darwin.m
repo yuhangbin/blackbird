@@ -28,6 +28,14 @@ static BOOL isConsoleAdmin(uid_t uid) {
 @end
 
 @implementation BBSession
+- (void)tunnelHandle:(void (^)(NSFileHandle *))reply {
+    @autoreleasepool {
+        NSXPCConnection *peer = [NSXPCConnection currentConnection];
+        if (!peer || !isConsoleAdmin(peer.effectiveUserIdentifier)) { [peer invalidate]; return; }
+        int fd = bb_tunnel_fd(self.number);
+        reply(fd < 0 ? nil : [[[NSFileHandle alloc] initWithFileDescriptor:fd closeOnDealloc:YES] autorelease]);
+    }
+}
 - (void)request:(NSData *)data reply:(void (^)(NSData *))reply {
     @autoreleasepool {
         NSXPCConnection *peer = [NSXPCConnection currentConnection];

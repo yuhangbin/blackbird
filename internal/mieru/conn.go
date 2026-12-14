@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"blackbird/internal/egress"
 )
 
 // Mieru carries the SOCKS5 CONNECT request without method negotiation.
@@ -85,7 +87,7 @@ func (cfg Config) DialContext(ctx context.Context, destination string) (net.Conn
 	addr := cfg.address(int(cfg.FirstPort) + int(offset.Int64()))
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	tcp, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	tcp, err := egress.Dial(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("Mieru 节点 TCP 连接失败: %w", err)
 	}

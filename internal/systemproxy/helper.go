@@ -20,19 +20,23 @@ type request struct {
 }
 
 type response struct {
-	Version  int
-	Status   Status
-	Conflict *Conflict
-	Error    string
-	Managed  bool
-	Pending  bool
+	Version     int
+	Status      Status
+	Conflict    *Conflict
+	Error       string
+	Managed     bool
+	Pending     bool
+	Interface   string
+	SupportsTUN bool
 }
 
 type HelperServer struct {
 	mu      sync.Mutex
 	manager *Manager
 	// Unique connection identity assigned by the listener, never by a client.
-	owner uint64
+	owner    uint64
+	tunOwner uint64
+	tunnel   *os.File
 }
 
 func NewHelperServer(dir string) *HelperServer {
@@ -42,7 +46,7 @@ func NewHelperServer(dir string) *HelperServer {
 func (s *HelperServer) Handle(id uint64, data []byte) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	reply := response{Version: helperVersion}
+	reply := response{Version: helperVersion, SupportsTUN: true}
 	var q request
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -68,6 +72,25 @@ func (s *HelperServer) perform(id uint64, q request, r *response) error {
 		_, err := os.Stat(m.path)
 		r.Pending = s.owner != 0 || !os.IsNotExist(err)
 		return nil
+	}
+	switch q.Op {
+	case "tun-prepare":
+		if s.tunnel != nil {
+			return errBusy
+		}
+		file, err := platformPrepare()
+		if err != nil {
+			return err
+		}
+		s.tunnel, s.tunOwner = file, id
+		r.Interface = file.Name()
+		return nil
+	case "tun-activate":
+		if s.tunOwner != id || s.tunnel == nil {
+			return errors.New("TUN 句柄已失效")
+		}
+		defer s.releaseTunnel()
+		return platformActivate(s.tunnel)
 	}
 	if s.owner != 0 && s.owner != id {
 		return errBusy
@@ -113,8 +136,16 @@ func (s *HelperServer) perform(id uint64, q request, r *response) error {
 func (s *HelperServer) Disconnect(id uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.tunOwner == id && s.tunnel != nil {
+		s.releaseTunnel()
+	}
 	if s.owner == id && id != 0 {
 		_ = s.manager.Disable()
 		s.owner = 0
 	}
+}
+
+func (s *HelperServer) releaseTunnel() {
+	s.tunnel.Close()
+	s.tunOwner, s.tunnel = 0, nil
 }

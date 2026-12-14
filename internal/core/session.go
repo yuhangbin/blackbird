@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"blackbird/internal/egress"
 	"blackbird/internal/georules"
 )
 
@@ -48,6 +49,8 @@ func (s *ConnectionSession) configure(cfg ConnectionConfig) {
 }
 
 type Status struct {
+	TUN, TUNError        string
+	UDPBlocked           uint64
 	Listening            bool
 	Address              string
 	Started              time.Time
@@ -256,16 +259,25 @@ func (s *ConnectionSession) handle(ctx context.Context, raw net.Conn, web *httpL
 // Both HTTP and SOCKS call this once per destination. No proxy error path
 // is allowed to call the direct dialer.
 func (s *ConnectionSession) open(ctx context.Context, client, inbound, host, destination string) (*outbound, error) {
+	return s.openTarget(ctx, client, inbound, host, destination, "")
+}
+func (s *ConnectionSession) openTarget(ctx context.Context, client, inbound, host, destination, hint string) (*outbound, error) {
 	s.mu.Lock()
 	if !s.status.Listening || ctx.Err() != nil {
 		s.mu.Unlock()
 		return nil, net.ErrClosed
 	}
 	cfg := s.config
-	action, rule := cfg.Rules.match(cfg.Mode, host, s.lists)
+	action, rule := cfg.Rules.matchTarget(cfg.Mode, host, hint, s.lists)
 	s.serial++
 	f := &flow{info: Connection{ID: s.serial, Client: client, Inbound: inbound, Listener: s.status.Address,
 		Destination: destination, Started: time.Now(), Mode: cfg.Mode, Rule: rule, Action: action}}
+	if inbound == "TUN" || inbound == "TUN DNS" {
+		f.info.Listener = s.status.TUN
+		if hint != "" {
+			f.info.Destination = hint + " (" + destination + ")"
+		}
+	}
 	s.flows[s.serial] = f
 	s.status.LastRoute = action
 	if action == Direct {
@@ -280,7 +292,7 @@ func (s *ConnectionSession) open(ctx context.Context, client, inbound, host, des
 	var remote net.Conn
 	var err error
 	if action == Direct {
-		remote, err = (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", destination)
+		remote, err = egress.Dial(ctx, "tcp", destination)
 	} else {
 		remote, err = cfg.Node.DialContext(ctx, destination)
 	}
