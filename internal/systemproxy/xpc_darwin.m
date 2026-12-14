@@ -4,6 +4,51 @@
 #include <fcntl.h>
 #import <ServiceManagement/ServiceManagement.h>
 
+#ifdef BB_LOCAL_BUILD
+// Pin the *running* client, even if its on-disk executable was replaced
+// between launch and the administrator approving the installation.
+char *bb_client_hash(void) {
+    @autoreleasepool {
+        SecCodeRef code = NULL;
+        CFDictionaryRef info = NULL;
+        if (SecCodeCopySelf(kSecCSDefaultFlags, &code) != errSecSuccess) return NULL;
+        OSStatus status = SecCodeCopySigningInformation(code, kSecCSSigningInformation, &info);
+        CFRelease(code);
+        if (status != errSecSuccess || !info) return NULL;
+        NSData *hash = ((NSDictionary *)info)[(NSString *)kSecCodeInfoUnique];
+        char hex[41];
+        BOOL ok = hash.length == 20;
+        if (ok) {
+            const unsigned char *bytes = hash.bytes;
+            for (int i = 0; i < 20; i++) snprintf(hex+2*i, 3, "%02x", bytes[i]);
+        }
+        CFRelease(info);
+        return ok ? strdup(hex) : NULL;
+    }
+}
+
+char *bb_helper_hash(void) {
+    @autoreleasepool {
+        NSString *hash = [NSBundle mainBundle].infoDictionary[BB_LOCAL_HASH_KEY];
+        return BBLocalRequirement(BB_DAEMON, hash) ? strdup(hash.UTF8String) : NULL;
+    }
+}
+
+int bb_helper_state(void) {
+    @autoreleasepool {
+        if (@available(macOS 13.0, *)) {
+            if (![[NSBundle mainBundle].bundleIdentifier isEqual:BB_APP] || !BBRequirement(BB_DAEMON)) return 0;
+            NSString *path = @"/Library/LaunchDaemons/" BB_PLIST;
+            if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return 1;
+            NSURL *url = [NSURL fileURLWithPath:path];
+            if ([SMAppService statusForLegacyURL:url] == SMAppServiceStatusRequiresApproval) return 3;
+            // XPC ping verifies the actual service, including just after bootstrap.
+            return 2;
+        }
+        return 0;
+    }
+}
+#else
 API_AVAILABLE(macos(13.0))
 static SMAppService *daemonService(void) {
     NSBundle *app = [NSBundle mainBundle];
@@ -48,6 +93,7 @@ char *bb_register(int install) {
         return strdup("需要 macOS 13 或更新版本");
     }
 }
+#endif
 
 void bb_settings(void) {
     @autoreleasepool {

@@ -6,7 +6,6 @@ package systemproxy
 #cgo LDFLAGS: -framework ServiceManagement
 #include <stdlib.h>
 int bb_helper_state(void);
-char *bb_register(int);
 void bb_settings(void);
 void *bb_connect(void);
 char *bb_exchange(void*, const char*);
@@ -21,18 +20,6 @@ import (
 
 func platformState() helperState { return helperState(C.bb_helper_state()) }
 func platformOpenSettings()      { C.bb_settings() }
-func platformRegister(install bool) error {
-	var enable C.int
-	if install {
-		enable = 1
-	}
-	msg := C.bb_register(enable)
-	if msg == nil {
-		return nil
-	}
-	defer C.free(unsafe.Pointer(msg))
-	return errors.New(C.GoString(msg))
-}
 
 type xpcLink struct{ ptr unsafe.Pointer }
 

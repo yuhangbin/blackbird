@@ -65,10 +65,17 @@ func NewClient(dir string) *Client {
 
 func (c *Client) OfferHelper() bool {
 	state := c.state()
-	return state == notInstalled || state == needsApproval
+	return (state == notInstalled && canRegisterFromDaemon) || state == needsApproval
 }
 
 func (c *Client) InstallHelper() (bool, string, error) {
+	if !canRegisterFromDaemon {
+		if c.state() == needsApproval {
+			platformOpenSettings()
+			return false, approvalHint, nil
+		}
+		return false, "", errors.New("请在终端运行 blackbird helper install 并授权")
+	}
 	message, err := HelperCommand("install")
 	return err == nil && c.state() == enabledHelper, message, err
 }
@@ -198,9 +205,9 @@ func HelperCommand(op string) (string, error) {
 	state := platformState()
 	if state == unbundled {
 		if op == "status" {
-			return "独立程序 · 使用 macOS 交互授权。管理 Helper 请运行已签名的 Blackbird.app 内的 blackbird", nil
+			return "独立程序 · 系统代理可单次授权。使用 TUN 请运行 Blackbird.app 内的 blackbird，无开发者证书可从源码运行 ./macos/install.sh --local", nil
 		}
-		return "", errors.New("请使用 macOS 13 或更新版本和已签名的 Blackbird.app")
+		return "", errors.New("需要 macOS 13 或更新版本和 Blackbird.app，无开发者证书可从源码运行 ./macos/install.sh --local")
 	}
 	if op == "uninstall" {
 		if state == notInstalled {
@@ -237,7 +244,7 @@ func HelperCommand(op string) (string, error) {
 		if r.Pending {
 			return "Helper 已启用 · XPC 正常 · 正在管理代理或有待恢复配置", nil
 		}
-		return "Helper 已启用 · XPC 正常", nil
+		return "Helper 已启用 · XPC 正常 · 支持系统代理和 TUN", nil
 	case needsApproval:
 		if op == "install" {
 			platformOpenSettings()
@@ -247,7 +254,7 @@ func HelperCommand(op string) (string, error) {
 		if op == "install" {
 			return "", errors.New("Helper 注册尚未生效，请运行 blackbird helper status 检查")
 		}
-		return "Helper 未注册 · 使用 macOS 交互授权", nil
+		return "Helper 未注册 · 系统代理可单次授权，使用 TUN 请在终端运行 blackbird helper install", nil
 	default:
 		return "", errors.New("未找到 Helper，请检查应用包和代码签名")
 	}

@@ -5,6 +5,7 @@
 package main
 
 /*
+#cgo blackbird_local CFLAGS: -DBB_LOCAL_BUILD
 #include <stdlib.h>
 int bb_listen(void);
 */

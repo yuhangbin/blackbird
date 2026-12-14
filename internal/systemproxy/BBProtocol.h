@@ -11,8 +11,29 @@
 - (void)tunnelHandle:(void (^)(NSFileHandle *))reply;
 @end
 
-// Pin the other end to our own Apple team and a separate designated identifier.
-// A bare identifier, a path or a PID is not a proof of identity.
+#ifdef BB_LOCAL_BUILD
+// The signed app seals the helper hash. Only launchd supplies the client
+// hash to the root helper, from the administrator-installed job definition.
+#define BB_LOCAL_HASH_KEY @"BlackbirdLocalHelperCDHash"
+#define BB_LOCAL_CLIENT_ENV "BLACKBIRD_CLIENT_CDHASH"
+static NSString *BBLocalRequirement(NSString *identifier, NSString *hash) {
+    if (![hash isKindOfClass:NSString.class] || hash.length != 40 ||
+        [hash rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet]].location != NSNotFound) return nil;
+    return [NSString stringWithFormat:
+        @"identifier \"%@\" and cdhash H\"%@\" and !(entitlement[\"com.apple.security.get-task-allow\"] exists)",
+        identifier, hash];
+}
+
+static NSString *BBRequirement(NSString *identifier) {
+    if ([identifier isEqual:BB_APP]) {
+        const char *hash = getenv(BB_LOCAL_CLIENT_ENV);
+        return hash ? BBLocalRequirement(identifier, [NSString stringWithUTF8String:hash]) : nil;
+    }
+    if (![identifier isEqual:BB_DAEMON]) return nil;
+    return BBLocalRequirement(identifier, [NSBundle mainBundle].infoDictionary[BB_LOCAL_HASH_KEY]);
+}
+#else
+// Apple builds only accept the other end from their own Apple team.
 static NSString *BBRequirement(NSString *identifier) {
     SecCodeRef code = NULL;
     CFDictionaryRef info = NULL;
@@ -31,3 +52,4 @@ static NSString *BBRequirement(NSString *identifier) {
     CFRelease(info);
     return requirement;
 }
+#endif

@@ -41,8 +41,10 @@ func PrepareTunnel() (file *os.File, activate func() error, release func(), err 
 	case enabledHelper:
 	case needsApproval:
 		return nil, nil, nil, errors.New(approvalHint)
+	case unbundled:
+		return nil, nil, nil, errors.New("TUN 需要 Blackbird.app 和 Helper，无开发者证书可从源码运行 ./macos/install.sh --local")
 	default:
-		return nil, nil, nil, errors.New("TUN 需要签名应用和新版 Helper，请运行 blackbird helper install")
+		return nil, nil, nil, errors.New("TUN 需要新版 Helper，请在终端运行 blackbird helper install")
 	}
 	l, err := platformConnect()
 	if err != nil {
