@@ -3,27 +3,13 @@ package tui
 import (
 	"context"
 	"fmt"
-	"regexp"
-	"strconv"
 	"time"
 
 	"blackbird/internal/core"
 	tea "charm.land/bubbletea/v2"
 )
 
-// Only explicit billing marks count, not location numbers like "Hongkong 11".
-var multiplier = regexp.MustCompile(`(?i)(?:[x×✕*]\s*([0-9]+(?:\.[0-9]+)?)|([0-9]+(?:\.[0-9]+)?)(?:\s*倍|[x×]))`)
-
-func highCost(name string) bool { return premiumRate(name) != "" }
-func premiumRate(name string) string {
-	for _, match := range multiplier.FindAllStringSubmatch(name, -1) {
-		f, _ := strconv.ParseFloat(match[1]+match[2], 64)
-		if f > 1 {
-			return match[1] + match[2]
-		}
-	}
-	return ""
-}
+func highCost(name string) bool { return core.PremiumRate(name) != "" }
 
 type probeJob struct {
 	running                     map[string]bool
@@ -167,14 +153,11 @@ func (m *Model) probeResult(v tested) tea.Cmd {
 		return nil
 	}
 	// Bind first. A busy port must not replace the remembered selection.
-	if err := m.session.Start(m.listen, next.Config()); err != nil {
+	if err := m.session.Start(next); err != nil {
 		m.problem = err.Error()
 		return nil
 	}
-	if m.data.Selected != v.id && !m.save(next, "") {
-		m.session.Stop()
-		return nil
-	}
+	m.data = next
 	m.session.RecordProbe(v.id, nil)
 	m.notice = "已连接 · HTTPS 204 · " + m.delays[v.id]
 	if m.data.AutoSystemProxy {
@@ -185,7 +168,7 @@ func (m *Model) probeResult(v tested) tea.Cmd {
 
 func (m *Model) start() tea.Cmd {
 	m.cancelProbe()
-	if err := m.session.Start(m.listen, m.data.Config()); err != nil {
+	if err := m.session.Start(m.data); err != nil {
 		m.problem = err.Error()
 		return nil
 	}
@@ -201,7 +184,10 @@ func (m *Model) start() tea.Cmd {
 func (m *Model) disconnect() tea.Cmd {
 	m.cancelProbe()
 	return m.beforeStop(func() {
-		m.session.Stop()
+		if err := m.session.Stop(); err != nil {
+			m.problem = "停止代理失败 · " + err.Error()
+			return
+		}
 		m.detail.reset()
 		m.page = nodes
 		m.notice = "已停止代理，连接已关闭"

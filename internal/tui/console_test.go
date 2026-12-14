@@ -204,3 +204,20 @@ func TestConnectionSelectionAndAttribution(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestConsoleExitKeys(t *testing.T) {
+	for _, tc := range []struct {
+		key      string
+		shutdown bool
+	}{{"q", false}, {"Q", true}} {
+		m, _ := demoConsole(t)
+		if cmd := m.key(tc.key); cmd == nil {
+			t.Fatal("missing quit command")
+		} else if _, ok := cmd().(tea.QuitMsg); !ok {
+			t.Fatal(tc.key)
+		}
+		if m.ShutdownRequested() != tc.shutdown {
+			t.Fatalf("%s shutdown=%v", tc.key, m.ShutdownRequested())
+		}
+	}
+}

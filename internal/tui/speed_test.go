@@ -64,7 +64,7 @@ func TestSpeedWidths(t *testing.T) {
 		}
 		totals := line + header[3]
 		for _, n := range []uint64{m.status.Uploaded, m.status.Downloaded} {
-			if !strings.Contains(totals, traffic(n)) {
+			if !strings.Contains(totals, Traffic(n)) {
 				t.Errorf("missing total at %d: %s", width, totals)
 			}
 		}

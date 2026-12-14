@@ -2,12 +2,14 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"blackbird/internal/core"
+	"blackbird/internal/daemon"
 	"blackbird/internal/georules"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -42,13 +44,27 @@ const (
 	confirmDelete
 	confirmProxy
 	confirmHelper
+	confirmTunnel
 	confirmCost
 )
+
+type session interface {
+	Start(core.Settings) error
+	Save(core.Settings) error
+	Stop() error
+	Snapshot() core.Status
+	Connections() ([]core.Connection, []core.Connection)
+	RecordProbe(string, error)
+}
 
 type Model struct {
 	ctx                               context.Context
 	path, listen                      string
-	session                           *core.ConnectionSession
+	session                           session
+	remote                            *daemon.Client
+	store                             *georules.Store
+	shutdown                          bool
+	exitIP                            func(context.Context, core.Node, core.Action) (string, error)
 	data                              core.Settings
 	status                            core.Status
 	speed                             speedMeter
@@ -69,7 +85,42 @@ type Model struct {
 }
 
 func New(ctx context.Context, s core.Settings, session *core.ConnectionSession, path, listen string) *Model {
-	m := &Model{ctx: ctx, data: s, path: path, listen: listen, session: session, width: 90, height: 24, delays: map[string]string{}, probe: core.Probe, status: session.Snapshot()}
+	local := &core.Controller{ConnectionSession: session, Settings: s, Path: path, Listen: listen}
+	m := newModel(ctx, s, local, listen)
+	m.path = path
+	m.store = session.RuleStore()
+	if m.store != nil {
+		m.lists.next = m.store.NextCheck()
+	}
+	return m
+}
+
+// NewConsole attaches an ephemeral view to a persistent session. It does not
+// open listeners, recover system settings or reset the server's counters.
+func NewConsole(ctx context.Context, c *daemon.Client, initial daemon.Initial) *Model {
+	m := newModel(ctx, initial.Settings, c, initial.Listen)
+	m.remote = c
+	m.probe = c.Probe
+	m.exitIP = c.ExitIP
+	var recovery error
+	if initial.Recovery != "" {
+		recovery = errors.New(initial.Recovery)
+	}
+	m.SetSystemProxy(c, recovery)
+	for id, d := range initial.Latency {
+		if d < 0 {
+			m.delays[id] = "失败"
+		} else {
+			m.recordDelay(id, d, nil)
+		}
+	}
+	return m
+}
+
+func (m *Model) ShutdownRequested() bool { return m.shutdown }
+
+func newModel(ctx context.Context, s core.Settings, session session, listen string) *Model {
+	m := &Model{ctx: ctx, data: s, listen: listen, session: session, width: 90, height: 24, delays: map[string]string{}, probe: core.Probe, exitIP: core.ExitIP, status: session.Snapshot()}
 	for i, sub := range s.Subscriptions {
 		for _, n := range sub.Nodes {
 			if n.ID == s.Selected {
@@ -80,9 +131,6 @@ func New(ctx context.Context, s core.Settings, session *core.ConnectionSession, 
 	m.indexNodes()
 	if st := m.status; st.Listening {
 		m.speed.sample(st.Started.Add(st.Uptime), st.Uploaded, st.Downloaded)
-	}
-	if store := session.RuleStore(); store != nil {
-		m.lists.next = store.NextCheck()
 	}
 	return m
 }
@@ -144,13 +192,12 @@ func (m *Model) fetch(address string) tea.Cmd {
 	}
 }
 func (m *Model) save(next core.Settings, notice string) bool {
-	if err := next.Save(m.path); err != nil {
+	if err := m.session.Save(next); err != nil {
 		m.problem = "配置保存失败 · " + err.Error()
 		return false
 	}
 	m.data = next
 	cfg := next.Config()
-	m.session.Update(cfg)
 	if !cfg.Ready() {
 		m.detail.reset()
 	}
@@ -223,7 +270,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.page == details {
 			inspect = m.refreshDetails(time.Time(v))
 		}
-		if m.system.status.Managed && !m.system.cleanupAttempted && !m.session.Snapshot().Listening && m.busy == "" && m.dialog == none {
+		if m.remote == nil && m.system.status.Managed && !m.system.cleanupAttempted && !m.session.Snapshot().Listening && m.busy == "" && m.dialog == none {
 			m.system.cleanupAttempted = true
 			return m, tea.Batch(refresh(), m.changeSystem(false, false, "", nil))
 		}
@@ -251,6 +298,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.system.checking = false
 		if v.revision == m.system.revision {
 			m.system.status = v.status
+		}
+		return m, nil
+	case tunnelChanged:
+		m.busy = ""
+		if v.err != nil {
+			m.problem = v.err.Error()
+		} else if v.enable {
+			m.notice = "TUN 已开启 · TCP 和 DNS · 其他 UDP 拒绝转发"
+		} else {
+			m.notice = "TUN 已关闭 · 本地代理仍在运行"
 		}
 		return m, nil
 	case systemChanged:
@@ -334,6 +391,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.problem, m.notice = "", ""
 		if m.dialog != none {
+			if m.dialog == confirmTunnel {
+				m.dialog = none
+				if key == "y" {
+					return m, m.changeTunnel(true)
+				}
+				return m, nil
+			}
 			if m.dialog == confirmHelper {
 				return m, m.helperChoice(key)
 			}
@@ -452,7 +516,8 @@ func (m *Model) setMode(mode core.ProxyMode) tea.Cmd {
 }
 
 func (m *Model) key(k string) tea.Cmd {
-	if k == "q" {
+	if k == "q" || k == "Q" {
+		m.shutdown = k == "Q"
 		return tea.Quit
 	}
 	if m.busy != "" {
@@ -484,6 +549,21 @@ func (m *Model) key(k string) tea.Cmd {
 			return nil
 		}
 		return m.start()
+	case "v":
+		if m.remote == nil {
+			m.problem = "TUN 需要连接后台服务"
+			return nil
+		}
+		st := m.session.Snapshot()
+		if st.TUN != "" {
+			return m.changeTunnel(false)
+		}
+		if !st.Listening {
+			m.problem = "请先连接节点或启动直连监听"
+			return nil
+		}
+		m.cancelProbe()
+		m.dialog = confirmTunnel
 	case "p":
 		m.cancelProbe()
 		return m.changeSystem(!m.system.status.Managed, false, "", nil)

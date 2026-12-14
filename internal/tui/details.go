@@ -55,13 +55,15 @@ func (m *Model) refreshDetails(now time.Time) tea.Cmd {
 	d.cursor = 0
 	known := make(processes)
 	unknown := make(map[string]uint64)
+	var listener string
 	for i, c := range d.items {
 		if c.ID == d.keep {
 			d.cursor = i
 		}
 		if name := d.apps[c.ID]; name != "" {
 			known[c.ID] = name
-		} else if c.Ended.IsZero() {
+		} else if c.Ended.IsZero() && c.Inbound != "TUN" && c.Inbound != "TUN DNS" {
+			listener = c.Listener
 			unknown[c.Client+"->"+c.Listener] = c.ID
 		}
 	}
@@ -70,7 +72,7 @@ func (m *Model) refreshDetails(now time.Time) tea.Cmd {
 		return nil
 	}
 	// One lookup for the listener, never a new process per connection.
-	_, port, err := net.SplitHostPort(active[0].Listener)
+	_, port, err := net.SplitHostPort(listener)
 	if err != nil {
 		return nil
 	}
@@ -138,7 +140,7 @@ func (m *Model) testExit() tea.Cmd {
 	d.cancelExit = cancel
 	return func() tea.Msg {
 		defer cancel()
-		ip, err := core.ExitIP(ctx, n, c.Action)
+		ip, err := m.exitIP(ctx, n, c.Action)
 		return exitResult{id: c.ID, ip: ip, err: err}
 	}
 }
@@ -234,7 +236,7 @@ func (m *Model) connections(s *screen) {
 	if !compact {
 		s.bar()
 	}
-	stats := "↑ " + traffic(c.Uploaded) + "  ↓ " + traffic(c.Downloaded)
+	stats := "↑ " + Traffic(c.Uploaded) + "  ↓ " + Traffic(c.Downloaded)
 	s.add(align(routeLabel(c.Action)+"  "+reason(c), stats, s.w))
 	hop := func(mark, label, desc, addr string) {
 		if addr == "" {

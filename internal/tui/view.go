@@ -29,7 +29,7 @@ func field(s string, width int) string {
 	return s + strings.Repeat(" ", max(0, width-lipgloss.Width(s)))
 }
 
-func traffic(n uint64) string {
+func Traffic(n uint64) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)
 	}
@@ -44,7 +44,7 @@ func traffic(n uint64) string {
 }
 
 func speedText(arrow string, rate uint64) string {
-	value := traffic(rate) + "/s"
+	value := Traffic(rate) + "/s"
 	if rate > 0 {
 		value = accent.Render(value)
 	}
@@ -282,7 +282,17 @@ func (m *Model) header(s *screen) {
 		label = gold.Render("不可用")
 	}
 	system := capStyle.Render(" p ") + " 系统代理 " + label
+	tunnel := dim.Render("TUN")
+	if st.TUN != "" {
+		tunnel = accent.Render(st.TUN)
+	}
+	if st.TUNError != "" {
+		tunnel = gold.Render("TUN !")
+	}
+	toggle := capStyle.Render(" v ") + " " + tunnel + "  "
+	s.hit(s.w-lipgloss.Width(system+toggle), lipgloss.Width(toggle), "v")
 	s.hit(s.w-lipgloss.Width(system), lipgloss.Width(system), "p")
+	system = toggle + system
 	endpoint := dim.Render(addr) + "  " + remote
 	wide := s.w >= 74
 	if wide {
@@ -300,8 +310,8 @@ func (m *Model) header(s *screen) {
 	pref := capStyle.Render(" P ") + " 自动开启  " + auto + " "
 	s.hit(s.w-lipgloss.Width(pref), lipgloss.Width(pref), "P")
 	if wide {
-		up := speedText("↑", m.speed.up) + dim.Render(" ("+traffic(st.Uploaded)+")")
-		down := speedText("↓", m.speed.down) + dim.Render(" ("+traffic(st.Downloaded)+")")
+		up := speedText("↑", m.speed.up) + dim.Render(" ("+Traffic(st.Uploaded)+")")
+		down := speedText("↓", m.speed.down) + dim.Render(" ("+Traffic(st.Downloaded)+")")
 		s.add(align(field(up, 28)+down, pref, s.w))
 		s.bar()
 	} else {
@@ -309,7 +319,7 @@ func (m *Model) header(s *screen) {
 		// number of rows and all navigation controls visible.
 		rates := m.speed.label(s.w - lipgloss.Width(pref) - 1)
 		s.add(align(rates, pref, s.w))
-		totals := fmt.Sprintf("累计 ↑ %s  ↓ %s", traffic(st.Uploaded), traffic(st.Downloaded))
+		totals := fmt.Sprintf("累计 ↑ %s  ↓ %s", Traffic(st.Uploaded), Traffic(st.Downloaded))
 		clock := uptime(st.Uptime)
 		fill := max(0, s.w-lipgloss.Width(totals)-len(clock)-2)
 		s.add(dim.Render(totals + " " + strings.Repeat("─", fill) + " " + clock))
@@ -413,7 +423,7 @@ func (m *Model) nodeRow(n core.Node, w int) string {
 		d = "…"
 	}
 	name := n.Name
-	if rate := premiumRate(name); rate != "" {
+	if rate := core.PremiumRate(name); rate != "" {
 		space := w - 31
 		if w < 51 {
 			space = w - 24
@@ -431,6 +441,8 @@ func (m *Model) info(s *screen) {
 		s.add(danger.Render(m.problem))
 	case m.busy != "":
 		s.add(gold.Render("… " + m.busy))
+	case m.status.TUNError != "":
+		s.add(danger.Render("TUN · " + m.status.TUNError))
 	case m.job != nil && m.page == nodes:
 		j := m.job
 		s.add(gold.Render(fmt.Sprintf("测速 %d / %d · 失败 %d · 跳过 %d 个高倍率节点", j.done, len(j.queue), j.failed, j.skipped)))
@@ -541,8 +553,12 @@ func (m *Model) actions(s *screen) {
 }
 func (m *Model) navigation(s *screen) {
 	var b []button
-	for i, a := range []button{{"1", "订阅管理"}, {"2", "分流规则"}, {"i", "连接详情"}, {"q", "退出"}} {
-		if i == 2 {
+	quit := "退出"
+	if s.w >= 64 {
+		quit = "完全退出"
+	}
+	for i, a := range []button{{"1", "订阅管理"}, {"2", "分流规则"}, {"i", "连接详情"}, {"q", "后台"}, {"Q", quit}} {
+		if i == 2 && s.w >= 52 {
 			a.label += fmt.Sprintf(" %d", m.status.Active)
 		}
 		style := capStyle
@@ -550,10 +566,14 @@ func (m *Model) navigation(s *screen) {
 			style = active
 		}
 		key := " " + a.key + " "
-		if s.w < 56 {
+		if s.w < 64 {
 			key = a.key
 		}
-		b = append(b, button{a.key, style.Render(key) + " " + a.label})
+		space := " "
+		if s.w < 48 {
+			space = ""
+		}
+		b = append(b, button{a.key, style.Render(key) + space + a.label})
 	}
 	s.buttons(b)
 }
@@ -561,6 +581,11 @@ func (m *Model) navigation(s *screen) {
 func (m *Model) prompt(s *screen) {
 	s.add("")
 	switch m.dialog {
+	case confirmTunnel:
+		s.add(heading.Render("启用 macOS TUN？"))
+		s.add("接管 IPv4 / IPv6 公网路由，保留更具体路由。")
+		s.add("转发 TCP 和 DNS，拒绝其他接管的 UDP。")
+		s.add("y 开启    其他键取消    v 可关闭")
 	case confirmHelper:
 		s.add(heading.Render("启用 Blackbird 系统代理辅助服务？"))
 		s.add("首次需在 macOS 中批准后台服务。")
