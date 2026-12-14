@@ -242,6 +242,16 @@ static void render(void) {
 
 @implementation BBMenuDelegate
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    NSBundle *app = NSBundle.mainBundle;
+    if (app.infoDictionary[@"BlackbirdDistribution"] &&
+        ![app.bundlePath isEqual:@"/Applications/Blackbird.app"]) {
+        NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+        alert.messageText = @"请先将 Blackbird 拖入「应用程序」";
+        alert.informativeText = @"完成复制后，推出磁盘映像，从「应用程序」打开 Blackbird。";
+        [alert runModal];
+        [NSApp terminate:nil];
+        return;
+    }
     statusItem = [[[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength] retain];
     statusItem.button.image = barImage(@{@"State":@"idle"});
     statusItem.button.toolTip = @"Blackbird";
@@ -319,6 +329,12 @@ static void render(void) {
 
 - (void)selectItem:(NSMenuItem *)sender {
     NSString *key = sender.representedObject;
+    if ([key isEqual:@"about"]) {
+        if (@available(macOS 14.0, *)) [NSApp activate];
+        else [NSApp activateIgnoringOtherApps:YES];
+        [NSApp orderFrontStandardAboutPanel:nil];
+        return;
+    }
     if ([key isEqual:@"hide"]) { [NSApp terminate:nil]; return; }
     if ([key hasPrefix:@"copy:"]) {
         NSPasteboard *paste = NSPasteboard.generalPasteboard;

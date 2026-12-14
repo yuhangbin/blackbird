@@ -20,6 +20,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+var version, buildNumber = "dev", "0"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "blackbird:", err)
@@ -28,6 +30,10 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-version") {
+		fmt.Printf("Blackbird %s (%s)\n", version, buildNumber)
+		return nil
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return err

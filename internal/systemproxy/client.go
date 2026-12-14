@@ -10,6 +10,10 @@ import (
 
 type helperState int
 
+// Local builds use sudo in a foreground Terminal. Apple-signed builds use
+// the native SMAppService approval flow.
+const HelperNeedsTerminal = !canRegisterFromDaemon
+
 const (
 	unbundled helperState = iota
 	notInstalled

@@ -27,6 +27,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"blackbird/internal/systemproxy"
 )
 
 func init() {
@@ -144,13 +146,16 @@ func Run(o Options) (err error) {
 				return
 			case key := <-actions:
 				var e error
+				var msg string
 				checks.stop()
 				switch key {
 				case "probe-stop":
 				case "probe-all":
 					e = checks.start(ctx, o)
 				case "console":
-					e = o.openConsole()
+					e = o.openTerminal("-config", o.File)
+				case "helper-install", "helper-status", "helper-uninstall":
+					msg, e = o.manageHelper(strings.TrimPrefix(key, "helper-"))
 				default:
 					e = o.perform(ctx, key, confirmNative)
 				}
@@ -158,7 +163,6 @@ func Run(o Options) (err error) {
 				if key == "quit" && e == nil {
 					quit = 1
 				}
-				msg := ""
 				if e != nil && !errors.Is(e, context.Canceled) {
 					msg = e.Error()
 				}
@@ -176,9 +180,31 @@ func Run(o Options) (err error) {
 	return nil
 }
 
-// A private .command lets Terminal run the exact app and config, without
+func (o Options) manageHelper(op string) (string, error) {
+	if op == "status" {
+		return systemproxy.HelperCommand(op)
+	}
+	title := "安装或授权 Blackbird 辅助服务？"
+	detail := "辅助服务用于设置与恢复系统代理，以及创建 TUN 虚拟网卡。"
+	if op == "uninstall" {
+		title = "卸载 Blackbird 辅助服务？"
+		detail = "请先关闭系统代理和 TUN。卸载后将保留订阅与个人配置。"
+	}
+	if systemproxy.HelperNeedsTerminal {
+		detail += "将打开系统终端，请按提示授权。"
+	}
+	if !confirmNative(title, detail) {
+		return "", context.Canceled
+	}
+	if systemproxy.HelperNeedsTerminal {
+		return "", o.openTerminal("helper", op)
+	}
+	return systemproxy.HelperCommand(op)
+}
+
+// A private .command lets Terminal run the exact app and arguments, without
 // relying on PATH or requesting Apple Events automation permission.
-func (o Options) openConsole() error {
+func (o Options) openTerminal(args ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -187,8 +213,7 @@ func (o Options) openConsole() error {
 	if err != nil {
 		return err
 	}
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-	_, err = fmt.Fprintf(f, "#!/bin/sh\n/bin/rm -- \"$0\"\nexec %s -config %s\n", quote(exe), quote(o.File))
+	_, err = f.WriteString(terminalScript(exe, args...))
 	if err == nil {
 		err = f.Chmod(0700)
 	}
@@ -202,4 +227,12 @@ func (o Options) openConsole() error {
 		os.Remove(f.Name())
 	}
 	return err
+}
+
+func terminalScript(exe string, args ...string) string {
+	command := "#!/bin/sh\n/bin/rm -- \"$0\"\nexec"
+	for _, arg := range append([]string{exe}, args...) {
+		command += " '" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
+	}
+	return command + "\n"
 }

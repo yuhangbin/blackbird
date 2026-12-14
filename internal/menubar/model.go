@@ -205,7 +205,13 @@ func present(st daemon.Status, cfg core.Settings, rows []core.Connection, m *met
 	if p.Listening {
 		d.Items = append(d.Items, item{Title: "复制终端代理命令", Icon: "doc.on.doc", Action: "copy:" + fmt.Sprintf("export http_proxy=http://%[1]s https_proxy=http://%[1]s all_proxy=socks5h://%[1]s", p.Address), Detail: p.Address})
 	}
-	d.Items = append(d.Items, item{Title: "打开终端控制台", Icon: "terminal", Action: "console"}, item{},
+	d.Items = append(d.Items, item{Title: "打开终端控制台", Icon: "terminal", Action: "console"},
+		item{Title: "辅助服务", Icon: "lock.shield", Children: []item{
+			{Title: "检查状态", Action: "helper-status"},
+			{Title: "安装或授权…", Action: "helper-install"},
+			{Title: "卸载…", Action: "helper-uninstall"},
+		}}, item{},
+		item{Title: "关于 Blackbird", Icon: "info.circle", Action: "about"},
 		item{Title: "仅退出状态栏", Action: "hide"})
 	if st.PID != 0 {
 		d.Items = append(d.Items, item{Title: "完全退出 Blackbird", Action: "quit"})
