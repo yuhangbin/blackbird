@@ -9,8 +9,10 @@ app="$stage/Blackbird.app"
 [[ -d "$stage" && ! -e "$app" && ! -L "$app" ]] || exit 1
 daemon=io.blackbirdproxy.Blackbird.ProxyHelper
 helper="$app/Contents/MacOS/BlackbirdProxyHelper"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp macos/Info.plist "$app/Contents/"
+swift macos/distribution/artwork.swift "$stage" "${4:-}"
+iconutil -c icns "$stage/Blackbird.iconset" -o "$app/Contents/Resources/Blackbird.icns"
 build=(go build -trimpath -mod=readonly)
 info="$app/Contents/Info.plist"
 version=$(plutil -extract CFBundleShortVersionString raw "$info")
@@ -20,10 +22,7 @@ if [[ "$mode" != development ]]; then
   export GOOS=darwin GOARCH=arm64
   ldflags="-s -w"
   plutil -insert BlackbirdDistribution -string "$mode" "$info"
-  plutil -insert CFBundleIconFile -string Blackbird.icns "$info"
   plutil -insert CFBundleSupportedPlatforms -json '["MacOSX"]' "$info"
-  mkdir -p "$app/Contents/Resources"
-  cp "$stage/Blackbird.icns" "$app/Contents/Resources/"
   ./macos/distribution/notices.sh > "$app/Contents/Resources/ThirdPartyNotices.txt"
   build+=(-buildvcs=false)
   if [[ "$mode" == beta ]]; then version="$version-beta.$number"; fi

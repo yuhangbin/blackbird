@@ -1,7 +1,6 @@
 import AppKit
 
 let output = URL(fileURLWithPath: CommandLine.arguments[1])
-let label = CommandLine.arguments[2]
 let iconSet = output.appendingPathComponent("Blackbird.iconset")
 try FileManager.default.createDirectory(at: iconSet, withIntermediateDirectories: true)
 
@@ -58,19 +57,22 @@ for size in [16,32,128,256,512] {
             let shadow = NSShadow()
             shadow.shadowOffset = NSSize(width:0,height:-14)
             shadow.shadowBlurRadius = CGFloat(size) * 0.03
-            shadow.shadowColor = color(0x0a1521, 0.38)
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
             shadow.set()
-            color(0x111822).setFill()
+            NSColor.white.setFill()
             body.fill()
             NSGraphicsContext.restoreGraphicsState()
-            NSGradient(colors: [color(0x35455c),color(0x141b28),color(0x080e16)])!.draw(in:body,angle:285)
-            color(0xbcd8f8,0.25).setStroke()
+            NSColor.black.withAlphaComponent(0.14).setStroke()
             body.lineWidth = 5
             body.stroke()
-            clef(194,173,31,color(0xffe3a9))
+            clef(194,173,31,.black)
         }
     }
 }
+
+// Only disk images need the Finder background.
+guard CommandLine.arguments.count > 2, !CommandLine.arguments[2].isEmpty else { exit(0) }
+let label = CommandLine.arguments[2]
 
 func text(_ value: String, _ y: CGFloat, _ font: NSFont, _ ink: NSColor) {
     let attrs: [NSAttributedString.Key: Any] = [.font:font, .foregroundColor:ink]

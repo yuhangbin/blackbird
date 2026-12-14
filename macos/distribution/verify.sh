@@ -9,7 +9,9 @@ helper="$app/Contents/MacOS/BlackbirdProxyHelper"
 daemon=io.blackbirdproxy.Blackbird.ProxyHelper
 die() { echo "校验失败 · $*" >&2; exit 1; }
 [[ -x "$cli" && -x "$helper" && ! -L "$app" && ! -L "$cli" && ! -L "$helper" ]] || die "应用包不完整"
-[[ -s "$app/Contents/Resources/Blackbird.icns" && -s "$app/Contents/Resources/ThirdPartyNotices.txt" ]] || die "缺少图标或许可文件"
+[[ $(plutil -extract CFBundleIconFile raw "$info") == Blackbird.icns &&
+   -s "$app/Contents/Resources/Blackbird.icns" ]] || die "应用图标配置错误或文件缺失"
+[[ -s "$app/Contents/Resources/ThirdPartyNotices.txt" ]] || die "缺少许可文件"
 [[ $(plutil -extract CFBundleIdentifier raw "$info") == io.blackbirdproxy.Blackbird ]] || die "应用标识不符"
 [[ $(plutil -extract LSMinimumSystemVersion raw "$info") == 13.0 ]] || die "最低系统版本不符"
 codesign --verify --deep --strict "$app"

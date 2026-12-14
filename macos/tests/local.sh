@@ -18,6 +18,8 @@ label=io.blackbirdproxy.Blackbird.ProxyHelper
 cdhash() { codesign -dvvv "$1" 2>&1 | awk -F= '/^CDHash=/{print $2}'; }
 client=$(cdhash "$app")
 service=$(cdhash "$helper")
+[[ $(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist") == Blackbird.icns &&
+   -s "$app/Contents/Resources/Blackbird.icns" ]] || exit 1
 [[ $(plutil -extract BlackbirdLocalHelperCDHash raw -o - "$app/Contents/Info.plist") == "$service" ]] || exit 1
 [[ ! -e "$app/Contents/Library/LaunchDaemons/$label.plist" ]] || exit 1
 codesign --verify --strict -R="identifier \"io.blackbirdproxy.Blackbird\" and cdhash H\"$client\"" "$app"

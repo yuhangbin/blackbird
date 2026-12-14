@@ -89,9 +89,7 @@ go test ./...
 if [[ "$mode" == beta ]]; then go test -tags blackbird_local ./...; fi
 label="$version   ·   Apple 芯片   ·   macOS 13+"
 if [[ "$mode" == beta ]]; then label="$version 内测版（未公证）   ·   Apple 芯片   ·   macOS 13+"; fi
-swift "$tools/artwork.swift" "$stage" "$label"
-iconutil -c icns "$stage/Blackbird.iconset" -o "$stage/Blackbird.icns"
-./macos/bundle.sh "$stage" "$identity" "$mode"
+./macos/bundle.sh "$stage" "$identity" "$mode" "$label"
 app="$stage/Blackbird.app"
 "$tools/verify.sh" "$app" "$mode"
 if [[ "$mode" == archive ]]; then
