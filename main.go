@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"blackbird/internal/core"
 	"blackbird/internal/daemon"
+	"blackbird/internal/menubar"
 	"blackbird/internal/systemproxy"
 	"blackbird/internal/tui"
 	tea "charm.land/bubbletea/v2"
@@ -33,14 +35,17 @@ func run() error {
 	dir = filepath.Join(dir, "blackbird")
 	file := flag.String("config", filepath.Join(dir, "settings.json"), "配置文件路径")
 	listen := flag.String("listen", core.DefaultListen, "本地 HTTP / HTTPS CONNECT / SOCKS5 回环地址")
-	const usage = "用法 blackbird [-config 路径] [-listen 地址] [status | stop | daemon | restore-proxy | helper install | helper status | helper uninstall]"
+	const usage = "用法 blackbird [-config 路径] [-listen 地址] [menubar | status | stop | daemon | restore-proxy | helper install | helper status | helper uninstall]"
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), usage)
 		fmt.Fprintln(flag.CommandLine.Output(), "不带子命令时启动或重新打开后台服务的界面。q 返回后台，Q 完全退出。")
 		flag.PrintDefaults()
 	}
 	args := os.Args[1:]
-	if len(args) > 0 && (args[0] == "status" || args[0] == "stop" || args[0] == "daemon") {
+	if menubar.FinderLaunch() && (len(args) == 0 || strings.HasPrefix(args[0], "-psn_")) {
+		args = []string{"menubar"}
+	}
+	if len(args) > 0 && (args[0] == "menubar" || args[0] == "status" || args[0] == "stop" || args[0] == "daemon") {
 		args = append(args[1:], args[0])
 	}
 	if err := flag.CommandLine.Parse(args); err != nil {
@@ -76,6 +81,8 @@ func run() error {
 		return err
 	}
 	switch flag.Arg(0) {
+	case "menubar":
+		return menubar.Run(menubar.Options{Socket: path, File: abs, Listen: *listen})
 	case "daemon":
 		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGHUP, os.Interrupt, syscall.SIGTERM)
 		defer cancel()

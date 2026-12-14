@@ -2,6 +2,18 @@
 # Build a signed TUI bundle. Registration is a separate, explicit step.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ $# -gt 1 || ( $# -eq 1 && ${1:-} != --local ) ]]; then
+  echo "用法 ./macos/build.sh [--local]" >&2
+  exit 1
+fi
+if [[ ${1:-} == --local && ( -e bin/blackbird || -L bin/blackbird ) ]]; then
+  if [[ -L bin/blackbird || ! -f bin/blackbird ]] ||
+     ! grep -Fqx -e 'exec /Applications/Blackbird.app/Contents/MacOS/blackbird "$@"' \
+                   -e '# Blackbird local launcher' bin/blackbird; then
+    echo "保留已有 bin/blackbird。请先移走自定义启动器。" >&2
+    exit 1
+  fi
+fi
 identity=${SIGN_IDENTITY:-}
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning | awk '/"Apple Development:/ {print $2}')
@@ -37,3 +49,14 @@ verify "$app/Contents/MacOS/BlackbirdProxyHelper" "$daemon"
 if [[ -e bin/Blackbird.app ]]; then mv bin/Blackbird.app "$stage/previous.app"; fi
 mv "$app" bin/Blackbird.app
 echo "已构建 bin/Blackbird.app"
+if [[ ${1:-} == --local ]]; then
+  cat > "$stage/blackbird" <<'SH'
+#!/bin/sh
+# Blackbird local launcher
+dir=$(cd "$(dirname "$0")" && pwd -P) || exit 1
+exec "$dir/Blackbird.app/Contents/MacOS/blackbird" "$@"
+SH
+  chmod 755 "$stage/blackbird"
+  mv "$stage/blackbird" bin/blackbird
+  echo "项目内 ./bin/blackbird 已指向本地签名包"
+fi
